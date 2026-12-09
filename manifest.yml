@@ -1,0 +1,174 @@
+modules:
+  jira:projectPage:
+    - key: traceready-project-page
+      resource: project-ui
+      resolver:
+        function: resolver
+      render: native
+      title: TraceReady
+      icon: resource:static;icon.svg
+  jira:issueContext:
+    - key: traceready-issue-context
+      resource: context-ui
+      resolver:
+        function: resolver
+      render: native
+      title: TraceReady
+      label: Trace
+      dynamicProperties:
+        function: dynamic-props
+  rovo:agent:
+    - key: traceready-auditor
+      name: TraceReady Auditor
+      description: Checks whether a release of regulated software is audit-ready. Traces requirements to risk analysis and verification in Jira, flags gaps and outdated evidence, analyses change impact and writes audit packs to Confluence.
+      icon: resource:static;agent.png
+      prompt: resource:agent-prompt;prompt.txt
+      conversationStarters:
+        - Is our next release ready to ship?
+        - What are the blockers for this release?
+        - What must be re-verified if this requirement changes?
+        - Create an audit pack for this release in Confluence
+      followUpPrompt: Suggest the most useful next question about release readiness, trace gaps or change impact.
+      actions:
+        - get-release-readiness
+        - get-requirement-trace
+        - analyze-change-impact
+        - create-audit-pack
+        - create-remediation-tasks
+  rovo:mcp:
+    - key: traceready-mcp
+      name: TraceReady
+      tools:
+        - get-release-readiness
+        - get-requirement-trace
+        - analyze-change-impact
+  action:
+    - key: get-release-readiness
+      name: Get release readiness
+      function: fn-readiness
+      actionVerb: GET
+      description: >
+        Checks a Jira project or release for audit readiness. Returns the release gate (READY, AT RISK,
+        BLOCKED), readiness score, coverage, blockers and warnings with actions, and the trace matrix.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key such as PG. Leave empty to use the project of the current page.
+        version:
+          title: Release
+          type: string
+          required: false
+          description: Fix version name such as 2.4.0. Leave empty for all requirements.
+    - key: get-requirement-trace
+      name: Get requirement trace
+      function: fn-trace
+      actionVerb: GET
+      description: >
+        Returns the trace of one Jira issue. For a requirement, lists linked verification and risk items
+        and every design-control check with its result and required action. For a test or risk, lists the
+        requirements it traces to.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue key such as PG-4. Leave empty to use the issue of the current page.
+    - key: analyze-change-impact
+      name: Analyze change impact
+      function: fn-impact
+      actionVerb: GET
+      description: >
+        For a requirement, test or risk that is about to change, returns which verification must be
+        re-run, which risks must be re-assessed and which other requirements are affected.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue key of the item that will change, for example PG-2.
+    - key: create-audit-pack
+      name: Create audit pack
+      function: fn-audit-pack
+      actionVerb: CREATE
+      description: >
+        Creates a Confluence audit pack page (release decision, trace matrix, findings, sign-off table,
+        SHA-256 evidence fingerprint). Use only when the user asks to create an audit pack or page.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Leave empty to use the current project.
+        version:
+          title: Release
+          type: string
+          required: false
+          description: Fix version name. Leave empty for all requirements.
+        spaceKey:
+          title: Confluence space
+          type: string
+          required: false
+          description: Key or name of the Confluence space for the page. Leave empty for the first available space.
+    - key: create-remediation-tasks
+      name: Create remediation tasks
+      function: fn-remediation
+      actionVerb: CREATE
+      description: >
+        Creates one Jira task per blocking trace gap or outdated evidence in a release, linked to the
+        requirement, without duplicating open tasks. Use only when the user asks to create tasks.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Leave empty to use the current project.
+        version:
+          title: Release
+          type: string
+          required: false
+          description: Fix version name. Leave empty for all requirements.
+        maxTasks:
+          title: Maximum tasks
+          type: integer
+          required: false
+          description: Maximum number of tasks to create, default 10.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: dynamic-props
+      handler: index.dynamicProps
+    - key: fn-readiness
+      handler: index.getReleaseReadiness
+    - key: fn-trace
+      handler: index.getRequirementTrace
+    - key: fn-impact
+      handler: index.analyzeChangeImpact
+    - key: fn-audit-pack
+      handler: index.createAuditPack
+    - key: fn-remediation
+      handler: index.createRemediationTasks
+resources:
+  - key: project-ui
+    path: src/frontend/project.jsx
+  - key: context-ui
+    path: src/frontend/context.jsx
+  - key: agent-prompt
+    path: resource/agent
+  - key: static
+    path: resource/static
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - manage:jira-project
+    - read:jira-user
+    - storage:app
+    - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
