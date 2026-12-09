@@ -37,7 +37,7 @@ const requestJira = async (path, opts) => {
     return respond(200, { issues });
   }
   if (path.startsWith('/rest/api/3/changelog/bulkfetch')) {
-    return respond(200, { issueChangeLogs: [{ issueId: '10001', changeHistories: [{ created: '2026-12-02T09:00:00.000+0000', items: [{ field: 'description', fieldId: 'description' }] }] }] });
+    return respond(200, { issueChangeLogs: [{ issueId: '10001', changeHistories: [{ created: 1796811934000, items: [{ field: 'description', fieldId: 'description' }] }] }] });
   }
   if (path.startsWith('/rest/api/3/serverInfo')) return respond(200, { baseUrl: 'https://demo.atlassian.net' });
   if (/\/rest\/api\/3\/project\/PG\/versions/.test(path)) return respond(200, [{ id: '1', name: '2.4.0', released: false }]);
@@ -77,6 +77,8 @@ test('get-release-readiness action', async () => {
   assert.strictEqual(out.readinessScorePercent, 38);
   assert.strictEqual(out.blockers.length, 3);
   assert.strictEqual(out.coverage.suspect, 1);
+  const w = out.warnings.find((g) => g.requirement === 'PG-2');
+  assert.match(w.finding, /changed on 2026-12-/);
   assert.ok(out.matrix[0].url.startsWith('https://demo.atlassian.net/browse/'));
 });
 

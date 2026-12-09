@@ -60,7 +60,7 @@ function Matrix({ rep }) {
   const rows = rep.requirements.map((r) => ({
     key: r.key,
     cells: [
-      { key: r.key, content: <Stack space="space.050"><IssueLink k={r.key} />{r.safety ? <Lozenge appearance="discovery">Safety</Lozenge> : null}</Stack> },
+      { key: r.key, content: <Inline space="space.075" alignBlock="center" shouldWrap><IssueLink k={r.key} />{r.safety ? <Lozenge appearance="discovery">Safety</Lozenge> : null}</Inline> },
       { key: 's', content: <Text>{r.summary}</Text> },
       {
         key: 'r',
@@ -77,7 +77,7 @@ function Matrix({ rep }) {
       { key: order[r.trace], content: <Lozenge appearance={TRACE[r.trace].appearance} isBold>{TRACE[r.trace].label}</Lozenge> },
     ],
   }));
-  return <DynamicTable caption="Traceability matrix" head={head} rows={rows} rowsPerPage={25} emptyView="No requirements in scope" />;
+  return <DynamicTable head={head} rows={rows} rowsPerPage={25} emptyView="No requirements in scope" />;
 }
 
 function Findings({ rep }) {
@@ -98,7 +98,7 @@ function Findings({ rep }) {
   }));
   return (
     <Stack space="space.200">
-      <DynamicTable caption="Open findings" head={head} rows={rows} rowsPerPage={25} />
+      <DynamicTable head={head} rows={rows} rowsPerPage={25} />
       {rep.orphans.length > 0 && (
         <SectionMessage appearance="information" title={`${rep.orphans.length} untraced item(s)`}>
           <Text>These risks or tests are not linked to any requirement: {rep.orphans.map((o) => o.key).join(', ')}</Text>
@@ -354,7 +354,13 @@ function App() {
                 colorAccessor="type"
                 labelAccessor="label"
                 valueAccessor="value"
-                title="Requirements"
+                title="Requirements by trace status"
+                colorPalette={[
+                  { key: 'Ready', value: '#22A06B' },
+                  { key: 'At risk', value: '#E2B203' },
+                  { key: 'Blocked', value: '#E34935' },
+                ]}
+                hideMenu
                 showMarkLabels
                 height={240}
                 width={280}

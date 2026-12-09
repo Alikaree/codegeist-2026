@@ -114,7 +114,17 @@ async function contentChanges(r, issues) {
   const result = new Map();
   if (!issues.length) return result;
   const idToKey = new Map(issues.map((i) => [String(i.id), i.key]));
-  const record = (key, created) => {
+  const toIso = (v) => {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number' || /^\d+$/.test(String(v))) {
+      const n = Number(v);
+      return new Date(n < 1e12 ? n * 1000 : n).toISOString();
+    }
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? null : d.toISOString();
+  };
+  const record = (key, raw) => {
+    const created = toIso(raw);
     if (!key || !created) return;
     const prev = result.get(key);
     if (!prev || new Date(created) > new Date(prev)) result.set(key, created);
