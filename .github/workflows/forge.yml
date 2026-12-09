@@ -10,7 +10,7 @@ on:
         required: true
         default: deploy
         type: choice
-        options: [deploy, register, provision-site, install, upgrade, logs, status]
+        options: [deploy, deploy-production, register, provision-site, install, upgrade, logs, status]
       site:
         description: Site for install/upgrade (blank = demo site)
         required: false
@@ -101,6 +101,10 @@ jobs:
             echo "App not registered yet, skipping deploy"; exit 0
           fi
           forge deploy -e development --non-interactive
+
+      - name: Deploy to production
+        if: env.TASK == 'deploy-production'
+        run: forge deploy -e production --non-interactive
 
       - name: Install on Jira and Confluence
         if: env.TASK == 'install'
