@@ -73,7 +73,17 @@ jobs:
       - name: Register app
         if: env.TASK == 'register'
         run: |
-          forge register TraceReady --non-interactive --accept-terms --personal
+          forge developer-spaces list --non-interactive --json > spaces.json || echo "[]" > spaces.json
+          cat spaces.json
+          SPACE=$(node -e "const j=JSON.parse(require('fs').readFileSync('spaces.json','utf8')||'[]'); const a=Array.isArray(j)?j:(j.developerSpaces||j.spaces||j.data||[]); const s=a[0]; console.log(s ? (s.id||s.developerSpaceId||'') : '')" || true)
+          if [ -z "$SPACE" ]; then
+            forge developer-spaces create "TraceReady" --non-interactive --json > created.json
+            cat created.json
+            SPACE=$(node -e "const j=JSON.parse(require('fs').readFileSync('created.json','utf8')); const s=j.developerSpace||j.data||j; console.log(s.id||s.developerSpaceId||'')")
+          fi
+          echo "Developer Space: $SPACE"
+          rm -f spaces.json created.json
+          forge register TraceReady --non-interactive --accept-terms -s "$SPACE"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.yml
