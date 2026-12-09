@@ -1,0 +1,118 @@
+name: Forge
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      task:
+        description: What to run
+        required: true
+        default: deploy
+        type: choice
+        options: [deploy, register, provision-site, install, upgrade, logs, status]
+      site:
+        description: Site for install/upgrade (blank = demo site)
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forge
+  cancel-in-progress: false
+
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      TASK: ${{ github.event_name == 'push' && 'deploy' || inputs.task }}
+      SITE: ${{ inputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unpack uploaded source archive
+        run: |
+          if [ -f traceready-src.tgz ]; then
+            tar xzf traceready-src.tgz
+            git rm -q traceready-src.tgz
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Unpack TraceReady source archive" && git push
+          else
+            echo "No archive to unpack"
+          fi
+
+      - name: Install and test
+        if: hashFiles('package.json') != ''
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+
+      - name: Install Forge CLI
+        run: |
+          npm install -g @forge/cli@latest --no-audit --no-fund
+          forge settings set usage-analytics false
+          forge --version
+
+      - name: Check login
+        run: |
+          if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
+            echo "::error::Secrets FORGE_EMAIL and FORGE_API_TOKEN are missing (Settings > Secrets and variables > Actions)"; exit 1
+          fi
+          forge whoami --non-interactive || true
+
+      - name: Register app
+        if: env.TASK == 'register'
+        run: |
+          forge register TraceReady --non-interactive --accept-terms --personal
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.yml
+          git commit -m "Register Forge app id" && git push
+          grep -n "id:" manifest.yml
+
+      - name: Provision demo site
+        if: env.TASK == 'provision-site'
+        run: forge site provision --non-interactive
+
+      - name: Deploy
+        if: env.TASK == 'deploy' || env.TASK == 'install' || env.TASK == 'upgrade'
+        run: |
+          if grep -q "app/00000000-0000-0000-0000-000000000000" manifest.yml; then
+            echo "App not registered yet, skipping deploy"; exit 0
+          fi
+          forge deploy -e development --non-interactive
+
+      - name: Install on Jira and Confluence
+        if: env.TASK == 'install'
+        run: |
+          if [ -n "$SITE" ]; then WHERE="--site $SITE"; else WHERE="--demo-site"; fi
+          forge install -e development --non-interactive --confirm-scopes $WHERE -p jira
+          forge install -e development --non-interactive --confirm-scopes $WHERE -p confluence || echo "Confluence install skipped"
+          forge install list --non-interactive
+
+      - name: Upgrade installations
+        if: env.TASK == 'upgrade'
+        run: |
+          if [ -n "$SITE" ]; then WHERE="--site $SITE"; else WHERE="--demo-site"; fi
+          forge install --upgrade -e development --non-interactive --confirm-scopes $WHERE -p jira
+          forge install --upgrade -e development --non-interactive --confirm-scopes $WHERE -p confluence || true
+
+      - name: Logs
+        if: env.TASK == 'logs'
+        run: forge logs -e development -n 200 -s 2h --non-interactive
+
+      - name: Status
+        if: env.TASK == 'status'
+        run: |
+          forge deploy list -e development --non-interactive || true
+          forge install list --non-interactive || true
