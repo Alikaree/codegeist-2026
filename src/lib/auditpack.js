@@ -115,7 +115,10 @@ async function listSpaces(r) {
 async function resolveSpace(r, spaceKeyOrId) {
   const spaces = await listSpaces(r);
   if (!spaces.length) throw new Error('No Confluence spaces found. Confluence must be installed on this site and you need access to at least one space.');
-  if (!spaceKeyOrId) return spaces.find((s) => s.type === 'global') || spaces[0];
+  if (!spaceKeyOrId) {
+    const preferred = spaces.find((s) => /\b(qms|quality|regulatory|compliance|dhf|audit)\b/i.test(`${s.key} ${s.name}`));
+    return preferred || spaces.find((s) => s.type === 'global') || spaces[0];
+  }
   const want = String(spaceKeyOrId).trim().toLowerCase();
   const hit = spaces.find((s) => String(s.id) === want || s.key.toLowerCase() === want || s.name.toLowerCase() === want);
   if (!hit) throw new Error(`Confluence space "${spaceKeyOrId}" not found. Available: ${spaces.map((s) => `${s.key} (${s.name})`).join(', ')}`);

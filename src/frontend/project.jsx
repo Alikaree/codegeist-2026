@@ -163,7 +163,11 @@ function AuditModal({ projectKey, version, onClose }) {
   const [error, setError] = useState(null);
   useEffect(() => {
     invoke('getSpaces', {}).then((r) => {
-      if (r.ok) { setSpaces(r.data); if (r.data[0]) setSpace({ label: `${r.data[0].name} (${r.data[0].key})`, value: r.data[0].key }); }
+      if (r.ok) {
+        setSpaces(r.data);
+        const pick = r.data.find((s) => /\b(qms|quality|regulatory|compliance|dhf|audit)\b/i.test(`${s.key} ${s.name}`)) || r.data[0];
+        if (pick) setSpace({ label: `${pick.name} (${pick.key})`, value: pick.key });
+      }
       else setError(r.error);
     });
   }, []);
