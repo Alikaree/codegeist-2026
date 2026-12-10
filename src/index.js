@@ -37,6 +37,7 @@ resolver.define('getConfig', wrap(async (req) => getConfig(projectKeyOf(req))));
 resolver.define('saveConfig', wrap(async (req) => saveConfig(projectKeyOf(req), req.payload.config || {})));
 resolver.define('markIssue', wrap(async (req) => service.markIssue(req.payload.issueKey, req.payload.kind)));
 resolver.define('getBaseUrl', wrap(async () => J.serverBaseUrl(J.requester())));
+resolver.define('getEvents', wrap(async (req) => service.events(projectKeyOf(req))));
 
 async function userName(accountId) {
   try {
@@ -71,6 +72,35 @@ exports.dynamicProps = async (payload) => {
   } catch (e) {
     console.error('dynamicProps error', e && e.message);
     return {};
+  }
+};
+
+/**
+ * jira:workflowValidator: blocks closing a requirement with open design-control
+ * gaps. Fails open, so an error never stops the team's workflow.
+ */
+exports.validateDoneTransition = async (args) => {
+  try {
+    const key = args && args.issue && args.issue.key;
+    const to = args && args.transition && args.transition.to && args.transition.to.id;
+    if (!key) return { result: true };
+    const d = await service.checkTransition(key, to);
+    return d.allow ? { result: true } : { result: false, errorMessage: d.message };
+  } catch (e) {
+    console.error('TraceReady validator error', e && e.stack ? e.stack : e);
+    return { result: true };
+  }
+};
+
+/** trigger avi:jira:updated:issue: alert when verified requirement text changes. */
+exports.onIssueUpdated = async (event) => {
+  try {
+    const res = await service.onIssueUpdated(event);
+    if (res && res.alerted) console.log('TraceReady evidence alert', event.issue && event.issue.key, res.alerted.join(','));
+    return res;
+  } catch (e) {
+    console.error('TraceReady trigger error', e && e.stack ? e.stack : e);
+    return { error: e.message };
   }
 };
 

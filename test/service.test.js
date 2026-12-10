@@ -24,6 +24,7 @@ const issues = demo.ITEMS.map((it, i) => ({
 }));
 
 const calls = [];
+const comments = [];
 const store = new Map();
 function respond(status, body) {
   return { status, ok: status < 400, statusText: String(status), text: async () => (body === undefined ? '' : JSON.stringify(body)) };
@@ -44,6 +45,9 @@ const requestJira = async (path, opts) => {
   if (/\/rest\/api\/3\/project\/PG$/.test(path)) return respond(200, { id: '100', key: 'PG', name: 'PulseGuard', issueTypes: [{ id: '3', name: 'Task', subtask: false }] });
   if (path === '/rest/api/3/issue' && opts.method === 'POST') return respond(201, { id: '20000', key: `PG-${100 + calls.length}` });
   if (path === '/rest/api/3/issueLink') return respond(201);
+  if (path === '/rest/api/3/status/31') return respond(200, { id: '31', name: 'Done', statusCategory: { key: 'done' } });
+  if (path === '/rest/api/3/status/21') return respond(200, { id: '21', name: 'In Progress', statusCategory: { key: 'indeterminate' } });
+  if (/^\/rest\/api\/3\/issue\/PG-\d+\/comment$/.test(path) && opts.method === 'POST') { comments.push([path, body]); return respond(201, { id: String(comments.length) }); }
   return respond(404, { errorMessages: [`no mock for ${path}`] });
 };
 const requestConfluence = async (path, opts) => {
@@ -108,4 +112,49 @@ test('audit pack + remediation tasks', async () => {
 test('missing inputs produce guidance, not crashes', async () => {
   const out = await actions.getReleaseReadiness({});
   assert.match(out.error, /project key/i);
+});
+
+test('workflow validator blocks closing a requirement with blocking gaps', async () => {
+  const blocked = await service.checkTransition('PG-4', '31');
+  assert.strictEqual(blocked.allow, false);
+  assert.match(blocked.message, /PG-4 cannot be closed yet/);
+  assert.match(blocked.message, /Failed: PG-16/);
+  assert.match(blocked.message, /trace-waiver/);
+  const notDone = await service.checkTransition('PG-4', '21');
+  assert.strictEqual(notDone.allow, true);
+  assert.strictEqual(notDone.skipped, 'not-done');
+  const ready = await service.checkTransition('PG-1', '31');
+  assert.strictEqual(ready.allow, true);
+  const test = await service.checkTransition('PG-16', '31');
+  assert.strictEqual(test.skipped, 'not-requirement');
+  const ev = await service.events('PG');
+  assert.ok(ev.some((e) => e.type === 'blocked' && e.key === 'PG-4'));
+});
+
+test('index validator handler returns the Jira validator shape and fails open', async () => {
+  const index = require('../src/index');
+  const out = await index.validateDoneTransition({ issue: { key: 'PG-4' }, transition: { to: { id: '31' } } });
+  assert.strictEqual(out.result, false);
+  assert.ok(out.errorMessage.length > 20);
+  const open = await index.validateDoneTransition({ issue: { key: 'NOPE-1' }, transition: { to: { id: '31' } } });
+  assert.strictEqual(open.result, true);
+});
+
+test('evidence watch comments on a verified requirement and its tests, once', async () => {
+  const skip = await service.onIssueUpdated({ issue: { key: 'PG-1' }, changelog: { items: [{ field: 'labels', fieldId: 'labels' }] } });
+  assert.strictEqual(skip.skipped, 'no-content-change');
+  const ev = { issue: { key: 'PG-1' }, atlassianId: 'acc-1', timestamp: Date.parse('2026-12-10T10:00:00Z'), changelog: { items: [{ field: 'summary', fieldId: 'summary', fromString: 'a', toString: 'b' }] } };
+  const res = await service.onIssueUpdated(ev);
+  assert.ok(res.alerted && res.alerted.length >= 1);
+  const onReq = comments.filter(([p]) => p.endsWith('/PG-1/comment'));
+  assert.strictEqual(onReq.length, 1);
+  const adf = onReq[0][1].body;
+  assert.strictEqual(adf.type, 'doc');
+  assert.strictEqual(adf.content[0].type, 'panel');
+  assert.ok(JSON.stringify(adf).includes('"mention"'));
+  assert.ok(comments.some(([p]) => p.endsWith(`/${res.alerted[0]}/comment`)));
+  const again = await service.onIssueUpdated(ev);
+  assert.strictEqual(again.skipped, 'debounced');
+  const notReq = await service.onIssueUpdated({ issue: { key: 'PG-16' }, changelog: { items: [{ field: 'summary' }] } });
+  assert.strictEqual(notReq.skipped, 'not-requirement');
 });

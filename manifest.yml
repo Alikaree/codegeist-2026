@@ -17,13 +17,25 @@ modules:
       label: Trace
       dynamicProperties:
         function: dynamic-props
+  jira:workflowValidator:
+    - key: traceready-done-gate
+      name: TraceReady design-control gate
+      description: Blocks closing a requirement while it has blocking trace gaps (missing or failed verification, missing risk analysis). Safety requirements also need current evidence and closed risk controls. The label trace-waiver records a documented deviation.
+      function: fn-done-gate
+      projectTypes:
+        - company-managed
+        - team-managed
+  trigger:
+    - key: traceready-evidence-watch
+      function: fn-evidence-watch
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
   rovo:agent:
     - key: traceready-auditor
       name: TraceReady Auditor
-      description: Checks whether a release of regulated software is audit-ready.
-        Traces requirements to risk analysis and verification in Jira, flags
-        gaps and outdated evidence, analyses change impact and writes audit
-        packs to Confluence.
+      description: Checks whether a release of regulated software is audit-ready. Traces requirements to risk analysis and verification in Jira, flags gaps and outdated evidence, analyses change impact and writes audit packs to Confluence.
       icon: resource:static;agent.png
       prompt: resource:agent-prompt;prompt.txt
       conversationStarters:
@@ -31,8 +43,7 @@ modules:
         - What are the blockers for this release?
         - What must be re-verified if this requirement changes?
         - Create an audit pack for this release in Confluence
-      followUpPrompt: Suggest the most useful next question about release readiness,
-        trace gaps or change impact.
+      followUpPrompt: Suggest the most useful next question about release readiness, trace gaps or change impact.
       actions:
         - get-release-readiness
         - get-requirement-trace
@@ -52,16 +63,14 @@ modules:
       function: fn-readiness
       actionVerb: GET
       description: >
-        Checks a Jira project or release for audit readiness. Returns the
-        release gate (READY, AT RISK, BLOCKED), readiness score, coverage,
-        blockers and warnings with actions, and the trace matrix.
+        Checks a Jira project or release for audit readiness. Returns the release gate (READY, AT RISK,
+        BLOCKED), readiness score, coverage, blockers and warnings with actions, and the trace matrix.
       inputs:
         projectKey:
           title: Project key
           type: string
           required: false
-          description: Jira project key such as PG. Leave empty to use the project of the
-            current page.
+          description: Jira project key such as PG. Leave empty to use the project of the current page.
         version:
           title: Release
           type: string
@@ -72,25 +81,22 @@ modules:
       function: fn-trace
       actionVerb: GET
       description: >
-        Returns the trace of one Jira issue. For a requirement, lists linked
-        verification and risk items and every design-control check with its
-        result and required action. For a test or risk, lists the requirements
-        it traces to.
+        Returns the trace of one Jira issue. For a requirement, lists linked verification and risk items
+        and every design-control check with its result and required action. For a test or risk, lists the
+        requirements it traces to.
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: false
-          description: Jira issue key such as PG-4. Leave empty to use the issue of the
-            current page.
+          description: Jira issue key such as PG-4. Leave empty to use the issue of the current page.
     - key: analyze-change-impact
       name: Analyze change impact
       function: fn-impact
       actionVerb: GET
       description: >
-        For a requirement, test or risk that is about to change, returns which
-        verification must be re-run, which risks must be re-assessed and which
-        other requirements are affected.
+        For a requirement, test or risk that is about to change, returns which verification must be
+        re-run, which risks must be re-assessed and which other requirements are affected.
       inputs:
         issueKey:
           title: Issue key
@@ -102,9 +108,8 @@ modules:
       function: fn-audit-pack
       actionVerb: CREATE
       description: >
-        Creates a Confluence audit pack page (release decision, trace matrix,
-        findings, sign-off table, SHA-256 evidence fingerprint). Use only when
-        the user asks to create an audit pack or page.
+        Creates a Confluence audit pack page (release decision, trace matrix, findings, sign-off table,
+        SHA-256 evidence fingerprint). Use only when the user asks to create an audit pack or page.
       inputs:
         projectKey:
           title: Project key
@@ -120,16 +125,14 @@ modules:
           title: Confluence space
           type: string
           required: false
-          description: Key or name of the Confluence space for the page. Leave empty for
-            the first available space.
+          description: Key or name of the Confluence space for the page. Leave empty for the first available space.
     - key: create-remediation-tasks
       name: Create remediation tasks
       function: fn-remediation
       actionVerb: CREATE
       description: >
-        Creates one Jira task per blocking trace gap or outdated evidence in a
-        release, linked to the requirement, without duplicating open tasks. Use
-        only when the user asks to create tasks.
+        Creates one Jira task per blocking trace gap or outdated evidence in a release, linked to the
+        requirement, without duplicating open tasks. Use only when the user asks to create tasks.
       inputs:
         projectKey:
           title: Project key
@@ -161,6 +164,10 @@ modules:
       handler: index.createAuditPack
     - key: fn-remediation
       handler: index.createRemediationTasks
+    - key: fn-done-gate
+      handler: index.validateDoneTransition
+    - key: fn-evidence-watch
+      handler: index.onIssueUpdated
 resources:
   - key: project-ui
     path: src/frontend/project.jsx

@@ -21,6 +21,11 @@ const DEFAULT_CONFIG = Object.freeze({
   safetyLabels: ['safety', 'safety-critical'],
   failedLabels: ['result-failed', 'failed'],
   riskRequiredFor: 'safety', // 'safety' | 'all' | 'none'
+  // Guardrails
+  gateOnDone: true,          // workflow validator blocks closing a requirement with blocking gaps
+  gateStrictSafety: true,    // ...and a safety requirement with outdated evidence or open risk controls
+  waiverLabels: ['trace-waiver'], // documented deviation: lets the transition through
+  watchChanges: true,        // comment when a verified requirement's text changes
 });
 
 const CLASS = { REQ: 'requirement', RISK: 'risk', TEST: 'verification' };
@@ -32,11 +37,12 @@ const lcSet = (arr) => new Set((arr || []).map(lc).filter(Boolean));
 
 function normalizeConfig(cfg) {
   const c = { ...DEFAULT_CONFIG, ...(cfg || {}) };
-  for (const k of ['requirementLabels', 'riskLabels', 'testLabels', 'requirementTypes', 'riskTypes', 'testTypes', 'safetyLabels', 'failedLabels']) {
+  for (const k of ['requirementLabels', 'riskLabels', 'testLabels', 'requirementTypes', 'riskTypes', 'testTypes', 'safetyLabels', 'failedLabels', 'waiverLabels']) {
     if (typeof c[k] === 'string') c[k] = c[k].split(',');
     c[k] = (c[k] || []).map((s) => String(s).trim()).filter(Boolean);
   }
   if (!['safety', 'all', 'none'].includes(c.riskRequiredFor)) c.riskRequiredFor = 'safety';
+  for (const k of ['gateOnDone', 'gateStrictSafety', 'watchChanges']) c[k] = !(c[k] === false || c[k] === 'false');
   return c;
 }
 
@@ -189,6 +195,7 @@ function evaluateRequirement(req, byKey, cfg, lastChange) {
     summary: req.fields.summary || '',
     status: statusName(req),
     safety,
+    labels: (req.fields.labels || []).slice(),
     fixVersions: ((req.fields.fixVersions) || []).map((v) => v.name),
     lastChange: lastChange || null,
     tests,
@@ -355,8 +362,54 @@ function changeImpact(issueKey, issues, opts) {
   return out;
 }
 
+/**
+ * Design-control gate for closing a requirement (used by the workflow validator).
+ * Blocks when a check fails (no verification, failed verification, missing risk
+ * analysis). For safety requirements it also blocks on outdated evidence and
+ * open risk controls, unless strict mode is off. A waiver label lets the
+ * transition through as a documented deviation.
+ * @param row evaluateRequirement() result
+ * @param cfg normalized config
+ */
+function doneGate(row, cfg) {
+  const c = normalizeConfig(cfg);
+  const labels = lcSet(row.labels);
+  const waiver = c.waiverLabels.find((l) => labels.has(lc(l)));
+  if (waiver) return { allow: true, waived: waiver, reasons: [] };
+  const reasons = row.checks.filter((x) => x.status === 'fail' && x.id !== 'implemented');
+  if (row.safety && c.gateStrictSafety) {
+    for (const id of ['no-suspect', 'risk-controlled']) {
+      const x = row.checks.find((k) => k.id === id && k.status === 'warn');
+      if (x) reasons.push(x);
+    }
+  }
+  return { allow: reasons.length === 0, waived: null, reasons };
+}
+
+function gateMessage(key, decision, cfg) {
+  if (!decision || decision.allow) return '';
+  const c = normalizeConfig(cfg);
+  const items = decision.reasons.slice(0, 3).map((x) => `${x.label}: ${x.detail}.${x.hint ? ` ${x.hint}` : ''}`);
+  const more = decision.reasons.length > 3 ? ` (+${decision.reasons.length - 3} more)` : '';
+  const waiver = c.waiverLabels[0] ? ` For a documented deviation, add the label "${c.waiverLabels[0]}".` : '';
+  return `TraceReady: ${key} cannot be closed yet. ${items.join(' ')}${more}${waiver}`.slice(0, 900);
+}
+
+/** Changelog items that change requirement content (summary or description). */
+function contentEdits(changelog) {
+  const items = (changelog && changelog.items) || [];
+  return items.filter((it) => ['summary', 'description'].includes(lc(it.fieldId || it.field)));
+}
+
+/** Verified evidence that becomes outdated when a requirement changes at `when`. */
+function evidenceOutdatedBy(row, when) {
+  const t = when ? new Date(when).getTime() : Date.now();
+  return (row.tests || []).filter((x) => x.result === 'passed' && (!x.verifiedAt || new Date(x.verifiedAt).getTime() < t));
+}
+
 module.exports = {
   DEFAULT_CONFIG, CLASS, STATUS, GATE,
   normalizeConfig, classify, testResult, riskState, isSafety, linkedKeys,
   evaluateRequirement, buildReport, traceForIssue, changeImpact, evidenceHash, fmtDate,
+  doneGate, gateMessage, contentEdits, evidenceOutdatedBy,
 };

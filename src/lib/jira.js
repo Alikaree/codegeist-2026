@@ -174,11 +174,22 @@ async function getProject(r, projectKey) {
   return jira(r, route`/rest/api/3/project/${projectKey}`);
 }
 
+/** Status category key ('new', 'indeterminate', 'done') of a workflow status id. */
+async function statusCategory(r, statusId) {
+  if (!statusId) return null;
+  const st = await jira(r, route`/rest/api/3/status/${String(statusId)}`);
+  return (st && st.statusCategory && String(st.statusCategory.key || '').toLowerCase()) || null;
+}
+
+async function addComment(r, issueKey, adf) {
+  return jira(r, route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: { body: adf } });
+}
+
 async function addLabels(r, issueKey, labels) {
   return jira(r, route`/rest/api/3/issue/${issueKey}`, { method: 'PUT', body: { update: { labels: labels.map((l) => ({ add: l })) } } });
 }
 
 module.exports = {
   requester, jira, searchAll, fetchByKeys, loadProjectScope, loadIssueNeighbourhood, contentChanges,
-  listVersions, serverBaseUrl, getProject, addLabels, quote, route,
+  listVersions, serverBaseUrl, getProject, addLabels, statusCategory, addComment, quote, route,
 };

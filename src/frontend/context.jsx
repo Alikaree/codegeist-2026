@@ -96,6 +96,15 @@ function RequirementView({ data, onAsk }) {
         {req.safety && <Lozenge appearance="discovery">Safety-relevant</Lozenge>}
         {req.fixVersions.map((v) => <Lozenge key={v}>{v}</Lozenge>)}
       </Inline>
+      {data.closeGate && data.closeGate.enabled && (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Text size="small" weight="medium">Done gate</Text>
+          <Lozenge appearance={data.closeGate.waived ? 'moved' : data.closeGate.allow ? 'success' : 'removed'}>
+            {data.closeGate.waived ? 'Waiver' : data.closeGate.allow ? 'Can be closed' : 'Closing blocked'}
+          </Lozenge>
+          {!data.closeGate.allow && <Text size="small" color="color.text.subtle">{data.closeGate.reasons.join(', ')}</Text>}
+        </Inline>
+      )}
       {suspect && (
         <SectionMessage appearance="warning" title="Verification evidence is out of date">
           <Text>{suspect.hint}</Text>

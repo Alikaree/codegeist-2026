@@ -17,6 +17,9 @@ TraceReady reads the trace from the Jira issues and links your team already has 
 | **Confluence audit pack** | One click (or one sentence to the agent) writes a frozen audit page: release decision, trace matrix, findings, sign-off table, and a SHA-256 fingerprint of the evidence. |
 | **Fix tasks** | Creates one Jira task per blocking gap, linked to the requirement, without duplicates. |
 | **MCP tools** | The read actions are also exposed through a `rovo:mcp` module, so Rovo Studio agents and external AI clients can query release readiness. |
+| **Design-control gate** (workflow validator) | Jira refuses to move a requirement to Done while its verification is missing or failed, or a safety requirement has no risk analysis. In strict mode safety requirements also need current evidence and closed risk controls. The label `trace-waiver` records a documented deviation. |
+| **Evidence watch** (trigger) | When someone edits the text of a requirement that already passed verification, TraceReady comments on the requirement and on each affected test: re-run needed. |
+| **Guardrails tab** | Shows whether the gate and the watch are on, which requirements the gate would refuse to close today, and recent guardrail activity. |
 
 ### Checks per requirement
 
@@ -26,6 +29,10 @@ TraceReady reads the trace from the Jira issues and links your team already has 
 4. **Risk analysis linked**: required for safety-relevant requirements (label `safety` or Highest priority; configurable).
 5. **Risk controls closed**: linked hazard items are done.
 6. **Evidence still valid (suspect links)**: the requirement text has not changed since the test passed. TraceReady reads the Jira changelog, so editing a requirement after verification immediately flags the old test result as suspect.
+
+### Turning on the design-control gate
+
+Once per workflow, a Jira admin adds the rule: **Project settings → Workflows → edit → select the transition into Done → Rules → Add rule → TraceReady design-control gate**. The gate only acts on transitions into a Done-category status and on issues TraceReady classifies as requirements, and it fails open if Jira cannot be reached. The evidence watch needs no setup; both can be switched off per project in **TraceReady → Settings**.
 
 ## How it works
 

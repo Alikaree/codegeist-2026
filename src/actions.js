@@ -97,7 +97,16 @@ async function getRequirementTrace(payload) {
     const [t, base] = await Promise.all([service.issueTrace(issueKey), baseUrl()]);
     if (!t.found) return fail(`Issue ${issueKey} was not found or you do not have access to it.`);
     if (t.class === 'requirement') {
-      return { issueKey, role: 'requirement', ...compactReq(t.requirement, base), checks: t.requirement.checks.map((c) => ({ check: c.label, result: c.status, detail: c.detail, action: c.hint || undefined })) };
+      return {
+        issueKey, role: 'requirement', ...compactReq(t.requirement, base),
+        checks: t.requirement.checks.map((c) => ({ check: c.label, result: c.status, detail: c.detail, action: c.hint || undefined })),
+        doneGate: t.closeGate ? {
+          enabled: t.closeGate.enabled,
+          canBeClosed: t.closeGate.allow,
+          waiver: t.closeGate.waived || undefined,
+          blockingChecks: t.closeGate.reasons,
+        } : undefined,
+      };
     }
     return {
       issueKey,

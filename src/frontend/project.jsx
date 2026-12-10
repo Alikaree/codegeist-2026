@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import ForgeReconciler, {
   Box, Stack, Inline, Text, Heading, Lozenge, Button, Spinner, SectionMessage, Link, Select,
   DynamicTable, Tabs, TabList, Tab, TabPanel, ProgressBar, DonutChart, EmptyState, Modal, ModalTransition,
-  ModalHeader, ModalTitle, ModalBody, ModalFooter, Textfield, Label, RadioGroup, xcss, useProductContext,
+  ModalHeader, ModalTitle, ModalBody, ModalFooter, Textfield, Label, RadioGroup, Toggle, xcss, useProductContext,
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 
@@ -31,6 +31,7 @@ const cardX = xcss({
   borderColor: 'color.border', backgroundColor: 'color.background.neutral.subtle', flexGrow: 1, minWidth: '190px',
 });
 const heroX = xcss({ padding: 'space.200', borderRadius: 'border.radius', backgroundColor: 'color.background.neutral', flexGrow: 1 });
+const guardX = xcss({ padding: 'space.200', borderRadius: 'border.radius', backgroundColor: 'color.background.neutral.subtle', flexGrow: 1, flexBasis: '0', minWidth: '280px' });
 
 const IssueLink = ({ k }) => <Link href={`/browse/${k}`} openNewTab>{k}</Link>;
 
@@ -147,10 +148,86 @@ function Settings({ projectKey }) {
           ]}
         />
       </Stack>
+      <Heading size="small">Release guardrails</Heading>
+      <Inline space="space.100" alignBlock="center">
+        <Toggle id="gateOnDone" isChecked={cfg.gateOnDone} onChange={() => setCfg({ ...cfg, gateOnDone: !cfg.gateOnDone })} />
+        <Label labelFor="gateOnDone">Design-control gate: block closing a requirement with open trace gaps</Label>
+      </Inline>
+      <Inline space="space.100" alignBlock="center">
+        <Toggle id="gateStrictSafety" isChecked={cfg.gateStrictSafety} onChange={() => setCfg({ ...cfg, gateStrictSafety: !cfg.gateStrictSafety })} />
+        <Label labelFor="gateStrictSafety">Strict for safety requirements: also require current evidence and closed risk controls</Label>
+      </Inline>
+      <Inline space="space.100" alignBlock="center">
+        <Toggle id="watchChanges" isChecked={cfg.watchChanges} onChange={() => setCfg({ ...cfg, watchChanges: !cfg.watchChanges })} />
+        <Label labelFor="watchChanges">Evidence watch: comment when a verified requirement's text changes</Label>
+      </Inline>
+      {field('waiverLabels', 'Waiver labels', 'A requirement with one of these labels may be closed despite gaps (documented deviation).')}
       <Inline space="space.100" alignBlock="center">
         <Button appearance="primary" onClick={save}>Save settings</Button>
         {saved && <Lozenge appearance="success">Saved</Lozenge>}
       </Inline>
+    </Stack>
+  );
+}
+
+const EVENT = {
+  blocked: { label: 'Close blocked', appearance: 'removed' },
+  allowed: { label: 'Closed', appearance: 'success' },
+  waived: { label: 'Waiver', appearance: 'moved' },
+  evidence: { label: 'Evidence alert', appearance: 'moved' },
+};
+
+function Guardrails({ projectKey, rep }) {
+  const [events, setEvents] = useState(null);
+  useEffect(() => { invoke('getEvents', { projectKey }).then((r) => setEvents(r.ok ? r.data : [])); }, [projectKey]);
+  const cfg = rep.config || {};
+  const wouldBlock = rep.requirements.filter((r) => r.closeBlocked);
+  return (
+    <Stack space="space.250">
+      <Text>TraceReady does not only report gaps, it keeps them from reaching a release. Two guardrails run inside Jira:</Text>
+      <Inline space="space.200" shouldWrap>
+        <Box xcss={guardX}>
+          <Stack space="space.100">
+            <Inline space="space.100" alignBlock="center">
+              <Text weight="bold">Design-control gate</Text>
+              <Lozenge appearance={cfg.gateOnDone ? 'success' : 'default'}>{cfg.gateOnDone ? 'On' : 'Off'}</Lozenge>
+            </Inline>
+            <Text size="small">A workflow validator. Moving a requirement to Done is refused while verification is missing or failed, or a safety requirement has no risk analysis{cfg.gateStrictSafety ? ', outdated evidence or open risk controls' : ''}. The label "{(cfg.waiverLabels || ['trace-waiver'])[0]}" records a documented deviation.</Text>
+            <Text size="small" weight="medium">{wouldBlock.length ? `Today it would refuse to close: ${wouldBlock.map((r) => r.key).join(', ')}` : 'Every requirement in scope could be closed today.'}</Text>
+          </Stack>
+        </Box>
+        <Box xcss={guardX}>
+          <Stack space="space.100">
+            <Inline space="space.100" alignBlock="center">
+              <Text weight="bold">Evidence watch</Text>
+              <Lozenge appearance={cfg.watchChanges ? 'success' : 'default'}>{cfg.watchChanges ? 'On' : 'Off'}</Lozenge>
+            </Inline>
+            <Text size="small">When someone edits the text of a requirement that has already passed verification, TraceReady comments on the requirement and on each affected test: re-run needed. No spreadsheet can catch this moment.</Text>
+          </Stack>
+        </Box>
+      </Inline>
+      <SectionMessage appearance="information" title="Turn on the gate in your workflow">
+        <Text>Jira admin, once per workflow: Project settings → Workflows → edit the workflow → select the transition into Done → Rules → Add rule → "TraceReady design-control gate". Evidence watch needs no setup.</Text>
+      </SectionMessage>
+      <Stack space="space.100">
+        <Heading size="small">Recent guardrail activity</Heading>
+        {events === null && <Spinner label="Loading activity" />}
+        {events && events.length === 0 && <Text color="color.text.subtle">Nothing yet. Try closing a blocked requirement, or edit the text of a verified one.</Text>}
+        {events && events.length > 0 && (
+          <DynamicTable
+            head={{ cells: [{ key: 'when', content: 'When' }, { key: 'what', content: 'Event' }, { key: 'key', content: 'Issue' }, { key: 'detail', content: 'Detail' }] }}
+            rows={events.slice(0, 15).map((e, i) => ({
+              key: `ev-${i}`,
+              cells: [
+                { key: 'when', content: <Text size="small">{e.at.replace('T', ' ').slice(0, 16)} UTC</Text> },
+                { key: 'what', content: <Lozenge appearance={(EVENT[e.type] || EVENT.evidence).appearance}>{(EVENT[e.type] || EVENT.evidence).label}</Lozenge> },
+                { key: 'key', content: <Link href={`/browse/${e.key}`}>{e.key}</Link> },
+                { key: 'detail', content: <Text size="small">{e.detail}</Text> },
+              ],
+            }))}
+          />
+        )}
+      </Stack>
     </Stack>
   );
 }
@@ -395,10 +472,12 @@ function App() {
             <TabList>
               <Tab>Traceability matrix</Tab>
               <Tab>{`Findings (${rep.gaps.length})`}</Tab>
+              <Tab>Guardrails</Tab>
               <Tab>Settings</Tab>
             </TabList>
             <TabPanel><Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}><Matrix rep={rep} /></Box></TabPanel>
             <TabPanel><Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}><Findings rep={rep} /></Box></TabPanel>
+            <TabPanel><Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}><Guardrails projectKey={projectKey} rep={rep} /></Box></TabPanel>
             <TabPanel><Box xcss={xcss({ paddingBlockStart: 'space.200', width: '100%' })}><Settings projectKey={projectKey} /></Box></TabPanel>
           </Tabs>
           <Text size="small" color="color.text.subtlest">Generated {rep.generatedAt.replace('T', ' ').slice(0, 19)} UTC · {rep.issueCount} issues scanned · evidence fingerprint {rep.evidenceHash.slice(0, 16)}</Text>
