@@ -3,6 +3,35 @@
 **Audit-ready releases for regulated software, inside Jira and Confluence.**
 Built with Atlassian Forge for Codegeist 2026 (Apps for Specialized Industries).
 
+## For Codegeist judges
+
+| | |
+| --- | --- |
+| **Demo video** | VIDEO_LINK (under 5 minutes) |
+| **Install TraceReady** | INSTALL_LINK |
+| **Forge app ID** | `ari:cloud:ecosystem::app/18fa29e2-df6b-4154-ad89-65c47b39714b` |
+| **Category** | Apps for Specialized Industries (medical-device, automotive and industrial software) |
+| **Bonus prizes** | Best Rovo Agent (TraceReady Auditor), Best MCP App (`rovo:mcp` tools) |
+| **Built during the submission period** | Yes. First commit on 8 December 2026; see the commit history. |
+
+![Release gate on the TraceReady project page](docs/screenshots/project-page.png)
+
+### Testing instructions (about 5 minutes)
+
+1. Open the install link above, pick your Jira site and approve the scopes. Install on Confluence too for the audit pack.
+2. In any Jira project, open **TraceReady** in the project sidebar and click **Load PulseGuard demo data**. It creates release 2.4.0 with 8 requirements, 4 hazards and 7 tests.
+3. The release gate shows **BLOCKED** with the readiness score, the trace matrix and one finding per gap.
+4. Open any requirement issue from the demo, for example the battery-warning requirement, and expand the **Trace** panel on the right.
+5. Open Rovo chat, pick **TraceReady Auditor** and ask *"Is 2.4.0 ready to ship?"*.
+6. Back on the project page, click **Generate audit pack** and open the Confluence page it links to.
+7. Optional: add the **TraceReady design-control gate** to the Done transition (see below), then try to move a requirement with a failed test to Done.
+
+### Screenshots
+
+| Jira issue panel | Rovo agent | Confluence audit pack |
+| --- | --- | --- |
+| ![Trace panel on a requirement](docs/screenshots/issue-panel.png) | ![TraceReady Auditor in Rovo chat](docs/screenshots/rovo-agent.png) | ![Audit pack page in Confluence](docs/screenshots/audit-pack.png) |
+
 Medical-device, automotive and industrial software teams must prove, for every release, that each requirement is linked to its risk analysis and to passing verification. Without that proof (IEC 62304, ISO 14971, FDA 21 CFR 820.30) the release cannot ship. Most teams rebuild this evidence by hand in spreadsheets the week before an audit, and the spreadsheet is out of date the moment someone edits a requirement.
 
 TraceReady reads the trace from the Jira issues and links your team already has and answers one question at any moment: **can we ship this release, and if not, what exactly is missing?**
