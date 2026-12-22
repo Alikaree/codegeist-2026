@@ -7,7 +7,7 @@ Built with Atlassian Forge for Codegeist 2026 (Apps for Specialized Industries).
 
 | | |
 | --- | --- |
-| **Demo video** | VIDEO_LINK (under 5 minutes) |
+| **Demo video** | [Watch on YouTube (3 minutes)](https://youtu.be/cFvIBtxELZY) |
 | **Install TraceReady** | INSTALL_LINK |
 | **Forge app ID** | `ari:cloud:ecosystem::app/18fa29e2-df6b-4154-ad89-65c47b39714b` |
 | **Category** | Apps for Specialized Industries (medical-device, automotive and industrial software) |
