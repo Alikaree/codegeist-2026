@@ -1,0 +1,29 @@
+name: CI
+
+# Runs the unit tests on every pull request before it reaches main.
+# The Forge workflow (forge.yml) still deploys from main.
+# forge lint is not run here: the Forge CLI needs a login (FORGE_EMAIL and
+# FORGE_API_TOKEN) even to lint, and pull request checks should not need one.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
