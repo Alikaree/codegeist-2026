@@ -1,0 +1,33 @@
+name: CI
+
+# Checks every pull request before it reaches main.
+# The Forge workflow (forge.yml) still deploys from main.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Forge lint
+        run: |
+          npm install -g @forge/cli@latest --no-audit --no-fund
+          forge settings set usage-analytics false
+          forge lint
